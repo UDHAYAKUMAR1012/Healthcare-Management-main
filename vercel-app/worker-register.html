@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Worker Registration - Migrant Health Records</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <nav class="navbar">
+    <a href="index.html" class="navbar-brand">🏥 Migrant Health Records</a>
+    <div class="nav-links">
+      <a href="index.html">Dashboard</a>
+      <a href="worker-login.html">Worker Login</a>
+    </div>
+  </nav>
+
+  <div class="container">
+    <div class="page-header">
+      <h2>Worker Registration</h2>
+    </div>
+
+    <div class="card">
+      <div class="card-body">
+        <div id="err" style="display:none; background:#fee2e2; color:#991b1b; padding:0.75rem; border-radius:10px; margin-bottom:1rem; font-weight:600;"></div>
+        <form id="regForm">
+          <div class="form-row">
+            <div class="form-group">
+              <label>Username *</label>
+              <input name="username" required autocomplete="username">
+            </div>
+            <div class="form-group">
+              <label>Password *</label>
+              <input type="password" name="password" required autocomplete="new-password">
+            </div>
+          </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label>Name *</label>
+              <input name="name" required>
+            </div>
+            <div class="form-group">
+              <label>Age *</label>
+              <input type="number" name="age" min="1" max="120" required>
+            </div>
+            <div class="form-group">
+              <label>Gender *</label>
+              <select name="gender" required>
+                <option value="">Select</option>
+                <option value="Male">Male</option>
+                <option value="Female">Female</option>
+                <option value="Other">Other</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label>Phone number *</label>
+              <input name="phoneNumber" placeholder="e.g. 9876543210" required autocomplete="tel">
+            </div>
+            <div class="form-group">
+              <label>Emergency contact</label>
+              <input name="emergencyContact" placeholder="Name + phone">
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label>Employer details</label>
+            <input name="employerDetails" placeholder="Company / contractor / site">
+          </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label>Origin State</label>
+              <input name="originState" placeholder="e.g. West Bengal, Bihar">
+            </div>
+            <div class="form-group">
+              <label>Work Sector</label>
+              <select name="workSector">
+                <option value="">Select</option>
+                <option value="Construction">Construction</option>
+                <option value="Agriculture">Agriculture</option>
+                <option value="Manufacturing">Manufacturing</option>
+                <option value="Domestic">Domestic</option>
+                <option value="Other">Other</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label>Address in Kerala</label>
+            <input name="addressInKerala" placeholder="District, locality">
+          </div>
+
+          <button class="btn btn-primary" type="submit">Create account</button>
+          <a class="btn btn-secondary" href="worker-login.html" style="margin-left:0.5rem;">I already have an account</a>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/db.js"></script>
+  <script src="js/seed.js"></script>
+  <script src="js/auth.js"></script>
+  <script>
+    renderAuthLinks();
+    const API = '/api';
+    const err = document.getElementById('err');
+    function showError(m){ err.textContent=m; err.style.display='block'; }
+    function clearError(){ err.textContent=''; err.style.display='none'; }
+
+    document.getElementById('regForm').onsubmit = async (e) => {
+      e.preventDefault();
+      clearError();
+      const f = e.target;
+      const payload = {
+        username: f.username.value.trim(),
+        password: f.password.value,
+        name: f.name.value,
+        age: f.age.value ? parseInt(f.age.value) : null,
+        gender: f.gender.value || null,
+        phoneNumber: f.phoneNumber.value || null,
+        emergencyContact: f.emergencyContact.value || null,
+        employerDetails: f.employerDetails.value || null,
+        originState: f.originState.value || null,
+        workSector: f.workSector.value || null,
+        addressInKerala: f.addressInKerala.value || null,
+      };
+
+      const res = await fetch(`${API}/auth/register/worker`, {
+        method: 'POST',
+        headers: {'Content-Type':'application/json'},
+        body: JSON.stringify(payload)
+      });
+
+      if (!res.ok) {
+        showError(res.headers.get('X-Error-Message') || 'Registration failed');
+        return;
+      }
+      const data = await res.json();
+      authSet(data);
+      alert(`Registered! Your Health ID is ${data.healthId}`);
+      location.href = 'index.html';
+    };
+  </script>
+</body>
+</html>

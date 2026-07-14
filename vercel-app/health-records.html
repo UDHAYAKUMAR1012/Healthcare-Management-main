@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Health Records - Kerala Health Records</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <nav class="navbar">
+    <a href="index.html" class="navbar-brand">🏥 Migrant Health Records</a>
+    <div class="nav-links">
+      <a href="index.html">Dashboard</a>
+      <a href="migrant-workers.html">Workers</a>
+      <a href="health-records.html" class="active">Health Records</a>
+      <a href="appointments.html">Appointments</a>
+      <a href="about.html">About SDG</a>
+    </div>
+  </nav>
+
+  <div class="container">
+    <div class="page-header">
+      <h2>Health Records</h2>
+      <button id="addBtn" onclick="showAddModal()" class="btn btn-primary">+ Add Health Record</button>
+    </div>
+
+    <div class="card">
+      <div class="card-body">
+        <div class="table-wrapper">
+          <table>
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>Worker ID</th>
+                <th>Screening</th>
+                <th>Vaccination</th>
+                <th>Infectious Status</th>
+                <th>Last Screening</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="recordsTable">
+              <tr><td colspan="7" class="empty-state">Loading...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Add/Edit Modal -->
+  <div id="recordModal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.5); z-index:100; align-items:center; justify-content:center;">
+    <div class="card" style="max-width:500px; margin:1rem;">
+      <div class="card-header">Add Health Record</div>
+      <div class="card-body">
+        <form id="recordForm">
+          <input type="hidden" name="id">
+          <div id="recordError" style="display:none; background:#fee2e2; color:#991b1b; padding:0.75rem; border-radius:10px; margin-bottom:1rem; font-weight:600;"></div>
+          <div class="form-group">
+            <label>Migrant Worker ID *</label>
+            <select name="migrantWorkerId" required></select>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label>Blood Group</label>
+              <select name="bloodGroup">
+                <option value="">Select</option>
+                <option value="A+">A+</option>
+                <option value="A-">A-</option>
+                <option value="B+">B+</option>
+                <option value="B-">B-</option>
+                <option value="O+">O+</option>
+                <option value="O-">O-</option>
+                <option value="AB+">AB+</option>
+                <option value="AB-">AB-</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label>Screening Status</label>
+              <select name="screeningStatus">
+                <option value="Pending">Pending</option>
+                <option value="Screened">Screened</option>
+                <option value="Clear">Clear</option>
+              </select>
+            </div>
+          </div>
+          <div class="form-group">
+            <label>Vaccination Status</label>
+            <input type="text" name="vaccinationStatus" placeholder="e.g. Complete, Partial">
+          </div>
+          <div class="form-group">
+            <label>Infectious Disease Status</label>
+            <select name="infectiousDiseaseStatus">
+              <option value="None">None</option>
+              <option value="Under Observation">Under Observation</option>
+              <option value="Positive">Positive</option>
+              <option value="Recovered">Recovered</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Last Screening Date</label>
+            <input type="date" name="lastScreeningDate">
+          </div>
+          <div class="form-group">
+            <label>Allergies</label>
+            <input type="text" name="allergies">
+          </div>
+          <div class="form-group">
+            <label>Chronic Conditions</label>
+            <input type="text" name="chronicConditions">
+          </div>
+          <div class="form-group">
+            <label>Notes</label>
+            <textarea name="notes" rows="2"></textarea>
+          </div>
+          <hr style="border:none; border-top:1px solid rgba(0,0,0,0.08); margin:0.75rem 0;">
+          <div class="form-group">
+            <label>Visit Date</label>
+            <input type="datetime-local" name="visitDate">
+          </div>
+          <div class="form-group">
+            <label>Symptoms</label>
+            <textarea name="symptoms" rows="2"></textarea>
+          </div>
+          <div class="form-group">
+            <label>Diagnosis</label>
+            <textarea name="diagnosis" rows="2"></textarea>
+          </div>
+          <div class="form-group">
+            <label>Prescriptions</label>
+            <textarea name="prescriptions" rows="2"></textarea>
+          </div>
+          <div class="form-group">
+            <label>Lab tests</label>
+            <textarea name="labTests" rows="2"></textarea>
+          </div>
+          <button type="submit" class="btn btn-primary">Save</button>
+          <button type="button" onclick="hideModal()" class="btn btn-secondary">Cancel</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/db.js"></script>
+  <script src="js/seed.js"></script>
+  <script src="js/auth.js"></script>
+  <script>
+    const API = '/api';
+    let editingId = null;
+    let workersCache = [];
+    const params = new URLSearchParams(location.search);
+    const workerIdParam = params.get('workerId');
+
+    function showError(msg) {
+      const el = document.getElementById('recordError');
+      el.textContent = msg;
+      el.style.display = 'block';
+    }
+
+    function clearError() {
+      const el = document.getElementById('recordError');
+      el.textContent = '';
+      el.style.display = 'none';
+    }
+
+    async function apiFetch(url, options) {
+      const res = await authFetch(url, options);
+      if (res.ok) return res;
+
+      const headerMsg = res.headers.get('X-Error-Message');
+      let bodyMsg = '';
+      try { bodyMsg = await res.text(); } catch (e) {}
+      throw new Error(headerMsg || bodyMsg || `Request failed (${res.status})`);
+    }
+
+    function showAddModal() {
+      editingId = null;
+      document.getElementById('recordForm').reset();
+      document.getElementById('recordForm').querySelector('[name="id"]').value = '';
+      document.querySelector('.card-header').textContent = 'Add Health Record';
+      loadWorkersForSelect();
+      clearError();
+      document.getElementById('recordModal').style.display = 'flex';
+    }
+
+    function hideModal() {
+      document.getElementById('recordModal').style.display = 'none';
+    }
+
+    async function loadRecords() {
+      const tbody = document.getElementById('recordsTable');
+      try {
+        renderAuthLinks();
+        const role = authRole();
+        if (!role) { location.href = 'hospital-login.html'; return; }
+
+        document.getElementById('addBtn').style.display = (role === 'ADMIN' || role === 'HOSPITAL') ? 'inline-flex' : 'none';
+
+        let url;
+        if (role === 'WORKER') {
+          url = `${API}/health-records/worker/${authWorkerId()}`;
+        } else if (workerIdParam) {
+          url = `${API}/health-records/worker/${workerIdParam}`;
+        } else {
+          url = `${API}/health-records`;
+        }
+
+        const res = await authFetch(url);
+        const records = await res.json();
+        if (!records.length) {
+          tbody.innerHTML = '<tr><td colspan="7" class="empty-state"><p>No health records yet.</p><button onclick="showAddModal()" class="btn btn-primary">Add First Record</button></td></tr>';
+          return;
+        }
+        tbody.innerHTML = records.map(r => `
+          <tr>
+            <td>${r.id}</td>
+            <td>${r.migrantWorkerId || '-'}</td>
+            <td><span class="badge badge-${r.screeningStatus === 'Screened' ? 'success' : 'warning'}">${r.screeningStatus || 'Pending'}</span></td>
+            <td>${r.vaccinationStatus || '-'}</td>
+            <td>${r.infectiousDiseaseStatus || 'None'}</td>
+            <td>${r.lastScreeningDate || '-'}</td>
+            <td>
+              ${(role === 'ADMIN' || role === 'HOSPITAL') ? `<button onclick="editRecord(${r.id})" class="btn btn-sm btn-secondary">Edit</button>` : ''}
+              ${(role === 'ADMIN' || role === 'HOSPITAL') ? `<button onclick="deleteRecord(${r.id})" class="btn btn-sm btn-danger">Delete</button>` : ''}
+            </td>
+          </tr>
+        `).join('');
+      } catch (e) {
+        tbody.innerHTML = `<tr><td colspan="7" class="empty-state">Could not load data. ${e?.message ? `<div style="margin-top:0.5rem; font-weight:600;">${e.message}</div>` : ''}</td></tr>`;
+      }
+    }
+
+    async function loadWorkersForSelect() {
+      const select = document.querySelector('#recordForm [name="migrantWorkerId"]');
+      select.innerHTML = '<option value="">Loading workers...</option>';
+      try {
+        const role = authRole();
+        if (role === 'WORKER') {
+          const wid = authWorkerId();
+          select.innerHTML = `<option value="${wid}">My profile (#${wid})</option>`;
+          return;
+        }
+        const res = await authFetch(`${API}/migrant-workers`);
+        const workers = await res.json();
+        workersCache = workers;
+        if (!workers.length) {
+          select.innerHTML = '<option value="">No workers found (create a worker first)</option>';
+          return;
+        }
+        select.innerHTML = '<option value="">Select a worker...</option>' + workers.map(w =>
+          `<option value="${w.id}">#${w.id} — ${w.healthId || ''} — ${w.name || 'Unnamed'}</option>`
+        ).join('');
+      } catch (e) {
+        select.innerHTML = '<option value="">Could not load workers</option>';
+      }
+    }
+
+    async function editRecord(id) {
+      try {
+        const res = await authFetch(`${API}/health-records/${id}`);
+        const r = await res.json();
+        const form = document.getElementById('recordForm');
+        form.id.value = r.id;
+        await loadWorkersForSelect();
+        form.migrantWorkerId.value = r.migrantWorkerId || '';
+        form.bloodGroup.value = r.bloodGroup || '';
+        form.screeningStatus.value = r.screeningStatus || 'Pending';
+        form.vaccinationStatus.value = r.vaccinationStatus || '';
+        form.infectiousDiseaseStatus.value = r.infectiousDiseaseStatus || 'None';
+        form.lastScreeningDate.value = r.lastScreeningDate ? r.lastScreeningDate.split('T')[0] : '';
+        form.allergies.value = r.allergies || '';
+        form.chronicConditions.value = r.chronicConditions || '';
+        form.notes.value = r.notes || '';
+        if (r.visitDate) form.visitDate.value = r.visitDate.slice(0, 16);
+        form.symptoms.value = r.symptoms || '';
+        form.diagnosis.value = r.diagnosis || '';
+        form.prescriptions.value = r.prescriptions || '';
+        form.labTests.value = r.labTests || '';
+        editingId = id;
+        document.querySelector('.card-header').textContent = 'Edit Health Record';
+        clearError();
+        document.getElementById('recordModal').style.display = 'flex';
+      } catch (e) { alert('Load failed'); }
+    }
+
+    async function deleteRecord(id) {
+      if (!confirm('Delete this record?')) return;
+      try {
+        await authFetch(`${API}/health-records/${id}`, { method: 'DELETE' });
+        loadRecords();
+      } catch (e) { alert('Delete failed'); }
+    }
+
+    document.getElementById('recordForm').onsubmit = async (e) => {
+      e.preventDefault();
+      const form = e.target;
+      clearError();
+      const data = {
+        migrantWorkerId: form.migrantWorkerId.value ? parseInt(form.migrantWorkerId.value) : null,
+        bloodGroup: form.bloodGroup.value || null,
+        screeningStatus: form.screeningStatus.value || 'Pending',
+        vaccinationStatus: form.vaccinationStatus.value || null,
+        infectiousDiseaseStatus: form.infectiousDiseaseStatus.value || 'None',
+        lastScreeningDate: form.lastScreeningDate.value || null,
+        allergies: form.allergies.value || null,
+        chronicConditions: form.chronicConditions.value || null,
+        notes: form.notes.value || null,
+        visitDate: form.visitDate.value ? (form.visitDate.value.length === 16 ? form.visitDate.value + ":00" : form.visitDate.value) : null,
+        symptoms: form.symptoms.value || null,
+        diagnosis: form.diagnosis.value || null,
+        prescriptions: form.prescriptions.value || null,
+        labTests: form.labTests.value || null
+      };
+      try {
+        const url = editingId ? `${API}/health-records/${editingId}` : `${API}/health-records`;
+        const method = editingId ? 'PUT' : 'POST';
+        await apiFetch(url, {
+          method,
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(data)
+        });
+        hideModal();
+        loadRecords();
+      } catch (err) { showError(err.message || 'Save failed'); }
+    };
+
+    loadWorkersForSelect();
+    loadRecords();
+  </script>
+</body>
+</html>

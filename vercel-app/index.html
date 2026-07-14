@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Migrant Health - Kerala</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <nav class="navbar">
+    <a href="index.html" class="navbar-brand">🏥 Migrant Health</a>
+    <div class="nav-links">
+      <a href="index.html" class="active">Dashboard</a>
+      <a href="about.html">About SDG</a>
+    </div>
+  </nav>
+
+  <div class="container">
+    <div class="hero">
+      <h1>Digital Health Record Management System</h1>
+      <p>For migrant workers in Kerala — Supporting SDG 3: Good Health & Well-being</p>
+      <span class="sdg-badge">SDG 3 • SDG 10</span>
+    </div>
+
+    <div class="card">
+      <div class="card-header">Sign in</div>
+      <div class="card-body">
+        <a href="worker-login.html" class="btn btn-primary">Worker Login</a>
+        <a href="hospital-login.html" class="btn btn-secondary" style="margin-left: 0.5rem;">Hospital Login</a>
+        <a href="admin-login.html" class="btn btn-secondary" style="margin-left: 0.5rem;">Admin Login</a>
+      </div>
+    </div>
+
+    <div class="stats-grid" id="statsGrid">
+      <div class="stat-card">
+        <h3 id="totalWorkers">-</h3>
+        <p>Registered Migrant Workers</p>
+      </div>
+      <div class="stat-card">
+        <h3 id="totalRecords">-</h3>
+        <p>Health Records</p>
+      </div>
+      <div class="stat-card">
+        <h3 id="screenedCount">-</h3>
+        <p>Screened</p>
+      </div>
+      <div class="stat-card">
+        <h3 id="pendingScreening">-</h3>
+        <p>Pending Screening</p>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">Quick Actions</div>
+      <div class="card-body">
+        <a href="worker-register.html" class="btn btn-primary">+ Worker Registration</a>
+        <a href="migrant-workers.html" class="btn btn-secondary" style="margin-left: 0.5rem;">Workers</a>
+        <a href="health-records.html" class="btn btn-secondary" style="margin-left: 0.5rem;">Health Records</a>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/db.js"></script>
+  <script src="js/seed.js"></script>
+  <script src="js/auth.js"></script>
+  <script>
+    const API = '/api';
+    async function loadStats() {
+      try {
+        renderAuthLinks();
+        const role = authRole();
+
+        if (role === 'ADMIN') {
+          const res = await authFetch(`${API}/dashboard/stats`);
+          const data = await res.json();
+          document.getElementById('totalWorkers').textContent = data.totalWorkers ?? 0;
+          document.getElementById('totalRecords').textContent = data.totalHealthRecords ?? 0;
+          document.getElementById('screenedCount').textContent = data.screenedCount ?? 0;
+          document.getElementById('pendingScreening').textContent = data.pendingScreening ?? 0;
+          return;
+        }
+
+        if (role === 'WORKER') {
+          const meRes = await authFetch(`${API}/migrant-workers/me`);
+          const me = await meRes.json();
+          const wid = me.id;
+          const [recRes, aptRes] = await Promise.all([
+            authFetch(`${API}/health-records/worker/${wid}`),
+            authFetch(`${API}/appointments/worker/${wid}`)
+          ]);
+          const [records, appts] = await Promise.all([recRes.json(), aptRes.json()]);
+          document.getElementById('totalWorkers').textContent = '1';
+          document.getElementById('totalRecords').textContent = (records?.length ?? 0);
+          document.getElementById('screenedCount').textContent = (records || []).filter(r => (r.screeningStatus || '') === 'Screened').length;
+          document.getElementById('pendingScreening').textContent = (appts?.length ?? 0);
+          return;
+        }
+
+        const res = await authFetch(`${API}/dashboard/stats`);
+        const data = await res.json();
+        document.getElementById('totalWorkers').textContent = data.totalWorkers ?? 0;
+        document.getElementById('totalRecords').textContent = data.totalHealthRecords ?? 0;
+        document.getElementById('screenedCount').textContent = data.screenedCount ?? 0;
+        document.getElementById('pendingScreening').textContent = data.pendingScreening ?? 0;
+      } catch (e) {
+        document.getElementById('totalWorkers').textContent = '0';
+        document.getElementById('totalRecords').textContent = '0';
+        document.getElementById('screenedCount').textContent = '0';
+        document.getElementById('pendingScreening').textContent = '0';
+      }
+    }
+    loadStats();
+  </script>
+</body>
+</html>

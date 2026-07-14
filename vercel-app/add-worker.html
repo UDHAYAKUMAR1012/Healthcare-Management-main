@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Register Worker - Kerala Health Records</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <nav class="navbar">
+    <a href="index.html" class="navbar-brand">🏥 Migrant Health Records</a>
+    <div class="nav-links">
+      <a href="index.html">Dashboard</a>
+      <a href="migrant-workers.html">Workers</a>
+      <a href="health-records.html">Health Records</a>
+      <a href="appointments.html">Appointments</a>
+      <a href="about.html">About SDG</a>
+    </div>
+  </nav>
+
+  <div class="container">
+    <div class="page-header">
+      <h2 id="pageTitle">Register Migrant Worker</h2>
+      <a href="migrant-workers.html" class="btn btn-secondary">← Back</a>
+    </div>
+
+    <div class="card">
+      <div class="card-body">
+        <form id="workerForm">
+          <div class="form-row">
+            <div class="form-group">
+              <label>Name *</label>
+              <input type="text" name="name" required>
+            </div>
+            <div class="form-group">
+              <label>Age *</label>
+              <input type="number" name="age" min="1" max="120" required>
+            </div>
+            <div class="form-group">
+              <label>Gender *</label>
+              <select name="gender" required>
+                <option value="">Select</option>
+                <option value="Male">Male</option>
+                <option value="Female">Female</option>
+                <option value="Other">Other</option>
+              </select>
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label>Phone number *</label>
+              <input type="text" name="phoneNumber" placeholder="e.g. 9876543210" required autocomplete="tel">
+            </div>
+            <div class="form-group">
+              <label>Emergency contact</label>
+              <input type="text" name="emergencyContact" placeholder="Name + phone">
+            </div>
+          </div>
+          <div class="form-group">
+            <label>Employer details</label>
+            <input type="text" name="employerDetails" placeholder="Company / contractor / site">
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label>Origin State</label>
+              <input type="text" name="originState" placeholder="e.g. West Bengal, Bihar">
+            </div>
+            <div class="form-group">
+              <label>Work Sector</label>
+              <select name="workSector">
+                <option value="">Select</option>
+                <option value="Construction">Construction</option>
+                <option value="Agriculture">Agriculture</option>
+                <option value="Manufacturing">Manufacturing</option>
+                <option value="Domestic">Domestic</option>
+                <option value="Other">Other</option>
+              </select>
+            </div>
+          </div>
+          <div class="form-group">
+            <label>Address in Kerala</label>
+            <input type="text" name="addressInKerala" placeholder="District, locality">
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label>Arrival Date</label>
+              <input type="date" name="arrivalDate">
+            </div>
+          </div>
+          <button type="submit" class="btn btn-primary">Save Worker</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/db.js"></script>
+  <script src="js/seed.js"></script>
+  <script src="js/auth.js"></script>
+  <script>
+    const API = '/api';
+    const params = new URLSearchParams(location.search);
+    const id = params.get('id');
+
+    if (id) document.getElementById('pageTitle').textContent = 'Edit Migrant Worker';
+
+    async function loadWorker() {
+      renderAuthLinks();
+      if (id) {
+        if (!requireRole(['ADMIN'], 'admin-login.html')) return;
+      } else {
+        if (!requireRole(['ADMIN', 'HOSPITAL'], 'hospital-login.html')) return;
+      }
+      if (!id) return;
+      try {
+        const res = await authFetch(`${API}/migrant-workers/${id}`);
+        const w = await res.json();
+        const form = document.getElementById('workerForm');
+        form.name.value = w.name || '';
+        form.age.value = w.age || '';
+        form.gender.value = w.gender || '';
+        form.phoneNumber.value = w.phoneNumber || '';
+        form.emergencyContact.value = w.emergencyContact || '';
+        form.employerDetails.value = w.employerDetails || '';
+        form.originState.value = w.originState || '';
+        form.workSector.value = w.workSector || '';
+        form.addressInKerala.value = w.addressInKerala || '';
+        form.arrivalDate.value = w.arrivalDate ? w.arrivalDate.split('T')[0] : '';
+      } catch (e) { console.error(e); }
+    }
+
+    document.getElementById('workerForm').onsubmit = async (e) => {
+      e.preventDefault();
+      renderAuthLinks();
+      if (id) {
+        if (!requireRole(['ADMIN'], 'admin-login.html')) return;
+      } else {
+        if (!requireRole(['ADMIN', 'HOSPITAL'], 'hospital-login.html')) return;
+      }
+      const form = e.target;
+      const data = {
+        name: form.name.value,
+        age: form.age.value ? parseInt(form.age.value) : null,
+        gender: form.gender.value || null,
+        phoneNumber: form.phoneNumber.value || null,
+        emergencyContact: form.emergencyContact.value || null,
+        employerDetails: form.employerDetails.value || null,
+        originState: form.originState.value || null,
+        workSector: form.workSector.value || null,
+        addressInKerala: form.addressInKerala.value || null,
+        arrivalDate: form.arrivalDate.value || null
+      };
+      try {
+        const url = id ? `${API}/migrant-workers/${id}` : `${API}/migrant-workers`;
+        const method = id ? 'PUT' : 'POST';
+        const res = await authFetch(url, {
+          method,
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(data)
+        });
+        if (!res.ok) {
+          alert(res.headers.get('X-Error-Message') || 'Save failed');
+          return;
+        }
+        location.href = 'migrant-workers.html';
+      } catch (err) { alert('Save failed'); }
+    };
+
+    loadWorker();
+  </script>
+</body>
+</html>

@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Appointments - Kerala Health Records</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <nav class="navbar">
+    <a href="index.html" class="navbar-brand">🏥 Migrant Health Records</a>
+    <div class="nav-links">
+      <a href="index.html">Dashboard</a>
+      <a href="migrant-workers.html">Workers</a>
+      <a href="health-records.html">Health Records</a>
+      <a href="appointments.html" class="active">Appointments</a>
+      <a href="about.html">About SDG</a>
+    </div>
+  </nav>
+
+  <div class="container">
+    <div class="page-header">
+      <h2>Appointments</h2>
+      <button id="addBtn" onclick="showAddModal()" class="btn btn-primary">+ Schedule Appointment</button>
+    </div>
+
+    <div class="card">
+      <div class="card-body">
+        <div class="table-wrapper">
+          <table>
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>Worker ID</th>
+                <th>Date & Time</th>
+                <th>Purpose</th>
+                <th>Status</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="appointmentsTable">
+              <tr><td colspan="6" class="empty-state">Loading...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Add/Edit Modal -->
+  <div id="aptModal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.5); z-index:100; align-items:center; justify-content:center;">
+    <div class="card" style="max-width:450px; margin:1rem;">
+      <div class="card-header">Schedule Appointment</div>
+      <div class="card-body">
+        <form id="aptForm">
+          <input type="hidden" name="id">
+          <div id="aptError" style="display:none; background:#fee2e2; color:#991b1b; padding:0.75rem; border-radius:10px; margin-bottom:1rem; font-weight:600;"></div>
+          <div class="form-group">
+            <label>Migrant Worker *</label>
+            <select name="migrantWorkerId" required></select>
+          </div>
+          <div class="form-group">
+            <label>Date & Time *</label>
+            <input type="datetime-local" name="appointmentDate" required>
+          </div>
+          <div class="form-group">
+            <label>Purpose</label>
+            <select name="purpose">
+              <option value="Screening">Screening</option>
+              <option value="Treatment">Treatment</option>
+              <option value="Vaccination">Vaccination</option>
+              <option value="Follow-up">Follow-up</option>
+              <option value="Other">Other</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Status</label>
+            <select name="status">
+              <option value="Scheduled">Scheduled</option>
+              <option value="Completed">Completed</option>
+              <option value="Cancelled">Cancelled</option>
+              <option value="No-show">No-show</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Notes</label>
+            <textarea name="notes" rows="2"></textarea>
+          </div>
+          <button type="submit" class="btn btn-primary">Save</button>
+          <button type="button" onclick="hideModal()" class="btn btn-secondary">Cancel</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/db.js"></script>
+  <script src="js/seed.js"></script>
+  <script src="js/auth.js"></script>
+  <script>
+    const API = '/api';
+    let editingId = null;
+    let workersCache = [];
+    const params = new URLSearchParams(location.search);
+    const workerIdParam = params.get('workerId');
+
+    function showError(msg) {
+      const el = document.getElementById('aptError');
+      el.textContent = msg;
+      el.style.display = 'block';
+    }
+
+    function clearError() {
+      const el = document.getElementById('aptError');
+      el.textContent = '';
+      el.style.display = 'none';
+    }
+
+    async function apiFetch(url, options) {
+      const res = await authFetch(url, options);
+      if (res.ok) return res;
+      const headerMsg = res.headers.get('X-Error-Message');
+      let bodyMsg = '';
+      try { bodyMsg = await res.text(); } catch (e) {}
+      throw new Error(headerMsg || bodyMsg || `Request failed (${res.status})`);
+    }
+
+    function showAddModal() {
+      editingId = null;
+      document.getElementById('aptForm').reset();
+      document.getElementById('aptForm').querySelector('[name="id"]').value = '';
+      document.querySelector('#aptModal .card-header').textContent = 'Schedule Appointment';
+      loadWorkersForSelect();
+      clearError();
+      document.getElementById('aptModal').style.display = 'flex';
+    }
+
+    function hideModal() {
+      document.getElementById('aptModal').style.display = 'none';
+    }
+
+    async function loadAppointments() {
+      const tbody = document.getElementById('appointmentsTable');
+      try {
+        renderAuthLinks();
+        const role = authRole();
+        if (!role) { location.href = 'worker-login.html'; return; }
+
+        document.getElementById('addBtn').style.display = (role === 'WORKER' || role === 'ADMIN') ? 'inline-flex' : 'none';
+
+        let url;
+        if (role === 'WORKER') {
+          url = `${API}/appointments/worker/${authWorkerId()}`;
+        } else if (workerIdParam) {
+          url = `${API}/appointments/worker/${workerIdParam}`;
+        } else {
+          url = `${API}/appointments`;
+        }
+
+        const res = await authFetch(url);
+        const list = await res.json();
+        if (!list.length) {
+          tbody.innerHTML = '<tr><td colspan="6" class="empty-state"><p>No appointments yet.</p><button onclick="showAddModal()" class="btn btn-primary">Schedule First Appointment</button></td></tr>';
+          return;
+        }
+        tbody.innerHTML = list.map(a => {
+          const dt = a.appointmentDate ? a.appointmentDate.replace('T', ' ').slice(0, 16) : '-';
+          return `
+          <tr>
+            <td>${a.id}</td>
+            <td>${a.migrantWorkerId || '-'}</td>
+            <td>${dt}</td>
+            <td>${a.purpose || '-'}</td>
+            <td><span class="badge badge-${a.status === 'Completed' ? 'success' : a.status === 'Cancelled' ? 'danger' : 'warning'}">${a.status || 'Scheduled'}</span></td>
+            <td>
+              ${(role === 'ADMIN' || role === 'HOSPITAL') ? `<button onclick="editApt(${a.id})" class="btn btn-sm btn-secondary">Edit</button>` : ''}
+              ${(role === 'ADMIN') ? `<button onclick="deleteApt(${a.id})" class="btn btn-sm btn-danger">Delete</button>` : ''}
+            </td>
+          </tr>
+        `}).join('');
+      } catch (e) {
+        tbody.innerHTML = `<tr><td colspan="6" class="empty-state">Could not load data. ${e?.message ? `<div style="margin-top:0.5rem; font-weight:600;">${e.message}</div>` : ''}</td></tr>`;
+      }
+    }
+
+    async function loadWorkersForSelect() {
+      const select = document.querySelector('#aptForm [name="migrantWorkerId"]');
+      select.innerHTML = '<option value="">Loading workers...</option>';
+      try {
+        const role = authRole();
+        if (role === 'WORKER') {
+          const wid = authWorkerId();
+          select.innerHTML = `<option value="${wid}">My profile (#${wid})</option>`;
+          return;
+        }
+        const res = await authFetch(`${API}/migrant-workers`);
+        const workers = await res.json();
+        workersCache = workers;
+        if (!workers.length) {
+          select.innerHTML = '<option value="">No workers found (create a worker first)</option>';
+          return;
+        }
+        select.innerHTML = '<option value="">Select a worker...</option>' + workers.map(w =>
+          `<option value="${w.id}">#${w.id} — ${w.healthId || ''} — ${w.name || 'Unnamed'}</option>`
+        ).join('');
+      } catch (e) {
+        select.innerHTML = '<option value="">Could not load workers</option>';
+      }
+    }
+
+    async function editApt(id) {
+      try {
+        const res = await authFetch(`${API}/appointments/${id}`);
+        const a = await res.json();
+        const form = document.getElementById('aptForm');
+        form.id.value = a.id;
+        await loadWorkersForSelect();
+        form.migrantWorkerId.value = a.migrantWorkerId || '';
+        if (a.appointmentDate) {
+          form.appointmentDate.value = a.appointmentDate.slice(0, 16);
+        }
+        form.purpose.value = a.purpose || 'Screening';
+        form.status.value = a.status || 'Scheduled';
+        form.notes.value = a.notes || '';
+        editingId = id;
+        document.querySelector('#aptModal .card-header').textContent = 'Edit Appointment';
+        clearError();
+        document.getElementById('aptModal').style.display = 'flex';
+      } catch (e) { alert('Load failed'); }
+    }
+
+    async function deleteApt(id) {
+      if (!confirm('Delete this appointment?')) return;
+      try {
+        await authFetch(`${API}/appointments/${id}`, { method: 'DELETE' });
+        loadAppointments();
+      } catch (e) { alert('Delete failed'); }
+    }
+
+    document.getElementById('aptForm').onsubmit = async (e) => {
+      e.preventDefault();
+      const form = e.target;
+      clearError();
+      const data = {
+        migrantWorkerId: form.migrantWorkerId.value ? parseInt(form.migrantWorkerId.value) : null,
+        appointmentDate: form.appointmentDate.value ? (form.appointmentDate.value.length === 16 ? form.appointmentDate.value + ":00" : form.appointmentDate.value) : null,
+        purpose: form.purpose.value || 'Screening',
+        status: form.status.value || 'Scheduled',
+        notes: form.notes.value || null
+      };
+      try {
+        const url = editingId ? `${API}/appointments/${editingId}` : `${API}/appointments`;
+        const method = editingId ? 'PUT' : 'POST';
+        await apiFetch(url, {
+          method,
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(data)
+        });
+        hideModal();
+        loadAppointments();
+      } catch (err) { showError(err.message || 'Save failed'); }
+    };
+
+    loadWorkersForSelect();
+    loadAppointments();
+  </script>
+</body>
+</html>

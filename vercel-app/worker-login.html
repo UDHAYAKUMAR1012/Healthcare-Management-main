@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Worker Login - Migrant Health Records</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <nav class="navbar">
+    <a href="index.html" class="navbar-brand">🏥 Migrant Health Records</a>
+    <div class="nav-links">
+      <a href="index.html">Dashboard</a>
+      <a href="worker-register.html">Worker Registration</a>
+    </div>
+  </nav>
+
+  <div class="container">
+    <div class="page-header">
+      <h2>Worker Login</h2>
+    </div>
+
+    <div class="card" style="max-width:520px;">
+      <div class="card-body">
+        <div id="err" style="display:none; background:#fee2e2; color:#991b1b; padding:0.75rem; border-radius:10px; margin-bottom:1rem; font-weight:600;"></div>
+        <form id="loginForm">
+          <div class="form-group">
+            <label>Username</label>
+            <input name="username" required autocomplete="username">
+          </div>
+          <div class="form-group">
+            <label>Password</label>
+            <input type="password" name="password" required autocomplete="current-password">
+          </div>
+          <button class="btn btn-primary" type="submit">Login</button>
+          <a class="btn btn-secondary" href="worker-register.html" style="margin-left:0.5rem;">Create account</a>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/db.js"></script>
+  <script src="js/seed.js"></script>
+  <script src="js/auth.js"></script>
+  <script>
+    renderAuthLinks();
+    const API = '/api';
+    const err = document.getElementById('err');
+    function showError(m){ err.textContent=m; err.style.display='block'; }
+    function clearError(){ err.textContent=''; err.style.display='none'; }
+
+    document.getElementById('loginForm').onsubmit = async (e) => {
+      e.preventDefault();
+      clearError();
+      const f = e.target;
+      const res = await fetch(`${API}/auth/login`, {
+        method: 'POST',
+        headers: {'Content-Type':'application/json'},
+        body: JSON.stringify({ username: f.username.value.trim(), password: f.password.value })
+      });
+      if (!res.ok) {
+        showError(res.headers.get('X-Error-Message') || 'Login failed');
+        return;
+      }
+      const data = await res.json();
+      if (data.role !== 'WORKER') {
+        showError('This account is not a Worker account.');
+        return;
+      }
+      authSet(data);
+      location.href = 'index.html';
+    };
+  </script>
+</body>
+</html>

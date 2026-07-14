@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Migrant Workers - Kerala Health Records</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <nav class="navbar">
+    <a href="index.html" class="navbar-brand">🏥 Migrant Health Records</a>
+    <div class="nav-links">
+      <a href="index.html">Dashboard</a>
+      <a href="migrant-workers.html" class="active">Workers</a>
+      <a href="health-records.html">Health Records</a>
+      <a href="appointments.html">Appointments</a>
+      <a href="about.html">About SDG</a>
+    </div>
+  </nav>
+
+  <div class="container">
+    <div class="page-header">
+      <h2>Migrant Workers</h2>
+      <a id="registerBtn" href="add-worker.html" class="btn btn-primary">+ Register Worker</a>
+    </div>
+
+    <div class="card">
+      <div class="card-body">
+        <div class="table-wrapper">
+          <table>
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>Health ID</th>
+                <th>Name</th>
+                <th>Age</th>
+                <th>Gender</th>
+                <th>Origin State</th>
+                <th>Work Sector</th>
+                <th>Phone</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="workersTable">
+              <tr><td colspan="9" class="empty-state">Loading...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/db.js"></script>
+  <script src="js/seed.js"></script>
+  <script src="js/auth.js"></script>
+  <script>
+    const API = '/api';
+    async function loadWorkers() {
+      const tbody = document.getElementById('workersTable');
+      try {
+        renderAuthLinks();
+        const role = authRole();
+        if (!role) {
+          location.href = 'hospital-login.html';
+          return;
+        }
+
+        document.getElementById('registerBtn').style.display = (role === 'ADMIN' || role === 'HOSPITAL') ? 'inline-flex' : 'none';
+
+        const res = await authFetch(`${API}/migrant-workers`);
+        const workers = await res.json();
+        if (!workers.length) {
+          const cta = (role === 'ADMIN' || role === 'HOSPITAL')
+            ? '<a href="add-worker.html" class="btn btn-primary">Register First Worker</a>'
+            : '';
+          const emptyCells = Array(9).fill('<td class="empty-cell">—</td>').join('');
+          tbody.innerHTML = `
+            <tr class="empty-data-row">${emptyCells}</tr>
+            <tr><td colspan="9" class="empty-state"><p>No workers registered yet.</p>${cta}</td></tr>`;
+          return;
+        }
+        tbody.innerHTML = workers.map(w => `
+          <tr>
+            <td>${w.id}</td>
+            <td>${w.healthId || '-'}</td>
+            <td>${w.name || '-'}</td>
+            <td>${w.age || '-'}</td>
+            <td>${w.gender || '-'}</td>
+            <td>${w.originState || '-'}</td>
+            <td>${w.workSector || '-'}</td>
+            <td>${w.phoneNumber || '-'}</td>
+            <td>
+              <a href="health-records.html?workerId=${w.id}" class="btn btn-sm btn-secondary">Records</a>
+              <a href="appointments.html?workerId=${w.id}" class="btn btn-sm btn-secondary" style="margin-left:0.25rem;">Appointments</a>
+              ${role === 'ADMIN' ? `<a href="add-worker.html?id=${w.id}" class="btn btn-sm btn-secondary" style="margin-left:0.25rem;">Edit</a>` : ''}
+              ${role === 'ADMIN' ? `<button onclick="deleteWorker(${w.id})" class="btn btn-sm btn-danger" style="margin-left:0.25rem;">Delete</button>` : ''}
+            </td>
+          </tr>
+        `).join('');
+      } catch (e) {
+        tbody.innerHTML = '<tr><td colspan="9" class="empty-state">Could not load data. Ensure you are logged in.</td></tr>';
+      }
+    }
+    async function deleteWorker(id) {
+      if (!confirm('Delete this worker?')) return;
+      try {
+        await authFetch(`${API}/migrant-workers/${id}`, { method: 'DELETE' });
+        loadWorkers();
+      } catch (e) { alert('Delete failed'); }
+    }
+    loadWorkers();
+  </script>
+</body>
+</html>
